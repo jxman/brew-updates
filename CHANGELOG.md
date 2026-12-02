@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### App
+
+- The time zone banner has a third choice, **Always follow this Mac**, like Outlook's "Always
+  Update": the schedule then keeps the same time of day wherever the Mac is, and the banner
+  doesn't come back (the same as choosing Follow this Mac in Settings > Schedule)
+
 ## [App 1.10.0] - 2026-12-02
 
 ### Script

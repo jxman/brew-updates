@@ -305,6 +305,9 @@ private struct TimeZoneBanner: View {
             Button("Run at \(model.schedule.map { ScheduleDraft(schedule: $0).timeText } ?? "that time") here") {
                 Task { await model.moveScheduleToThisMac() }
             }
+            Button("Always follow this Mac") {
+                Task { await model.followThisMacAlways() }
+            }
             Button("Keep \(TimeZoneChange.name(of: change.schedule))") {
                 Task { await model.keepScheduleTimeZone() }
             }

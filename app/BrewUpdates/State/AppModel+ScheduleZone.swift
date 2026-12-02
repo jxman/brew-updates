@@ -95,6 +95,18 @@ extension AppModel {
         await evaluateScheduleZone()
     }
 
+    /// "Always follow this Mac": the schedule uses whatever zone the Mac is in, so nothing is asked again.
+    func followThisMacAlways() async {
+        do {
+            try await saveConfig([(key: ScheduleTimeZone.configKey, value: ScheduleTimeZone.followMac.configValue)])
+            Self.log.info("Schedule now follows the Mac's time zone")
+        } catch {
+            actionError = error.localizedDescription
+        }
+        UserDefaults.standard.removeObject(forKey: Self.answeredKey)
+        await evaluateScheduleZone()
+    }
+
     /// "Keep": the schedule stays in its zone, and this Mac zone isn't asked about again.
     func keepScheduleTimeZone() async {
         UserDefaults.standard.set(TimeZone.autoupdatingCurrent.identifier, forKey: Self.answeredKey)
