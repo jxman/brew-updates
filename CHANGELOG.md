@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [App 1.10.0] - 2026-12-02
+
 ### Script
 
 - `SCHEDULE_TIMEZONE` in `~/.brew_update_config` (an IANA name such as `America/New_York`, or
