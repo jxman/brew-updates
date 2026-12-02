@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [App 1.10.1] - 2026-12-02
+
 ### App
 
 - The time zone banner has a third choice, **Always follow this Mac**, like Outlook's "Always
