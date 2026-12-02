@@ -108,7 +108,36 @@ struct ScheduleDraft: Sendable, Equatable {
         }
     }
 
-    var schedule: Schedule { Schedule(intervals: intervals, scriptArguments: scriptArguments) }
+    var schedule: Schedule { Schedule(intervals: intervals, scriptArguments: scriptArguments, isGated: true) }
+
+    /// "8:00 AM" in the user's locale, for labels
+    var timeText: String {
+        let date = Calendar.current.date(from: DateComponents(hour: hour, minute: minute)) ?? .now
+        return date.formatted(date: .omitted, time: .shortened)
+    }
+
+    // MARK: What goes into the plist
+
+    /// What `--scheduled-gate` is given: `daily@08:00`, `weekly@08:00@0,3` or `monthly@08:00@15`
+    var gate: String {
+        let time = String(format: "%02d:%02d", hour, minute)
+        switch frequency {
+        case .daily: return "daily@\(time)"
+        case .weekly: return "weekly@\(time)@\(weekdays.sorted().map(String.init).joined(separator: ","))"
+        case .monthly: return "monthly@\(time)@\(dayOfMonth)"
+        }
+    }
+
+    /// launchd only wakes the script, every half hour (at the chosen minute and 30 minutes
+    /// later, so zones that differ by half hours still land on the time); the script decides in
+    /// the schedule's time zone whether the time has come. Launchd can't do that itself.
+    var launchdIntervals: [CalendarInterval] {
+        [CalendarInterval(minute: minute), CalendarInterval(minute: (minute + 30) % 60)]
+            .sorted { ($0.minute ?? 0) < ($1.minute ?? 0) }
+    }
+
+    /// The flags plus the gate, as they appear in `ProgramArguments`
+    var launchdArguments: [String] { scriptArguments + ["--scheduled-gate", gate] }
 
     /// The plist with this schedule and these flags, every other key unchanged.
     /// `ProgramArguments` keeps everything before the first flag (`/bin/bash`, script path).
@@ -116,13 +145,13 @@ struct ScheduleDraft: Sendable, Equatable {
         guard var plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
             throw CocoaError(.propertyListReadCorrupt)
         }
-        let dictionaries = intervals.map(\.plistDictionary)
+        let dictionaries = launchdIntervals.map(\.plistDictionary)
         plist["StartCalendarInterval"] = dictionaries.count == 1 ? dictionaries[0] : dictionaries
 
         let existing = plist["ProgramArguments"] as? [String] ?? []
         let program = existing.prefix { !$0.hasPrefix("-") }
         guard !program.isEmpty else { throw CocoaError(.propertyListReadCorrupt) }
-        plist["ProgramArguments"] = Array(program) + scriptArguments
+        plist["ProgramArguments"] = Array(program) + launchdArguments
 
         return try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
     }

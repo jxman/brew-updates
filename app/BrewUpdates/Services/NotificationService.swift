@@ -45,6 +45,18 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         try? await center.add(request)
     }
 
+    /// A one-off notice that isn't about a run, e.g. the Mac changed time zone. Replaces the
+    /// previous notice instead of stacking.
+    func postTimeZoneNotice(title: String, body: String) async {
+        guard await requestAuthorization() else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.threadIdentifier = "schedule"
+        content.userInfo = [Self.fromAppKey: false]
+        try? await center.add(UNNotificationRequest(identifier: "time-zone-change", content: content, trigger: nil))
+    }
+
     // MARK: UNUserNotificationCenterDelegate
     // The center calls these from its own thread, so they are `nonisolated` (not on the main
     // actor) and only hop to the main actor for `onOpenRun`.

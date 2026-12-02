@@ -526,6 +526,7 @@ Per-run files older than `LOG_RETENTION_DAYS` are deleted at the end of each run
 | `SKIP_CASKS_BY_DEFAULT` | `false` | Act as if `--skip-casks` was passed |
 | `CLEANUP_BY_DEFAULT` | `true` | `false` acts as if `--skip-cleanup` was passed |
 | `ENABLE_NOTIFICATIONS` | `false` | macOS notifications (the LaunchAgent sets `true`) |
+| `SCHEDULE_TIMEZONE` | `local` | Time zone the scheduled time is in, e.g. `America/New_York`; `local` follows the Mac |
 | `SECURITY_SCAN_ENABLED` | `true` | Run the Grype scan |
 | `SECURITY_SCAN_SEVERITY` | `HIGH,CRITICAL` | Lowest level shown in the console and log, for both scans |
 | `VULNS_SCAN_ENABLED` | `true` | Run the `brew vulns` scan |

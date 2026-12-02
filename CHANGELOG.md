@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Script
+
+- `SCHEDULE_TIMEZONE` in `~/.brew_update_config` (an IANA name such as `America/New_York`, or
+  `local`/unset to follow the Mac) and `--scheduled-gate daily@08:00` (also `weekly@08:00@0,3`,
+  `monthly@08:00@15`). The LaunchAgent starts the script every half hour, and the gate lets a
+  run through once the scheduled time has come in that zone and none has started there today,
+  so a Mac that was asleep at 8 AM catches up on waking. Anything else exits silently before
+  touching a file. launchd can't do this itself: it fires in the Mac's own zone and keeps the
+  zone it saw at login, which is why a scheduled 8 AM ran at 5 AM Pacific after a trip
+
+### App
+
+- **Time zone for the schedule.** Setup and Settings > Schedule pick the zone the time is in,
+  defaulting to the zone the Mac is in then (your home zone), or **Follow this Mac**. When the
+  Mac ends up in a different zone, a banner and a notification ask whether to **run at 8:00 AM
+  here** or **keep** the schedule where it is; the answer is remembered for that zone, and the
+  question can be turned off. Existing schedules are converted to the half-hourly form at the
+  next launch and pinned to the Mac's current zone. Needs script 2.8.0
+
 ## [App 1.9.0] - 2026-11-27
 
 ### App

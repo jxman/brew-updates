@@ -48,6 +48,10 @@ extension AppModel {
             Self.log.info("LaunchAgent: \(String(describing: result), privacy: .public)")
             // The LaunchAgent (if any) now runs deployedScript, so the old copy is unused
             ScriptInstaller(paths: paths).removeRetiredCopy()
+            if try await LaunchAgentService(paths: paths).upgradeToGatedSchedule() {
+                Self.log.info("LaunchAgent now wakes the script every half hour (time zone gate)")
+            }
+            try await pinScheduleTimeZoneIfUnset()
             installationError = nil
         } catch {
             installationError = "Couldn't move the schedule over to the app's script: \(error.localizedDescription)"
@@ -103,13 +107,16 @@ extension AppModel {
 
     /// "Set Up": creates the LaunchAgent with the chosen schedule and saves the notification
     /// choice (asking for permission when on). Throws so the sheet can show the error.
-    func completeSetup(schedule draft: ScheduleDraft, notifications: Bool, brewExecutable: URL?) async throws {
+    func completeSetup(schedule draft: ScheduleDraft, zone: ScheduleTimeZone, notifications: Bool, brewExecutable: URL?) async throws {
         let searchPath = BrewService.searchPath(brewExecutable: brewExecutable)
         switch setupMode ?? .install {
         case .install:
             try await LaunchAgentService(paths: paths).install(draft, searchPath: searchPath)
             // Also asks for notification permission when they're turned on
-            try await saveConfig([(key: "ENABLE_NOTIFICATIONS", value: notifications ? "true" : "false")])
+            try await saveConfig([
+                (key: "ENABLE_NOTIFICATIONS", value: notifications ? "true" : "false"),
+                (key: ScheduleTimeZone.configKey, value: zone.configValue)
+            ])
             UserDefaults.standard.removeObject(forKey: Self.setupPostponedKey)
         case .preview:
             let preview = setupPreviewPaths

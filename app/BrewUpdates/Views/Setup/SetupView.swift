@@ -8,6 +8,9 @@ struct SetupView: View {
 
     @State private var draft = Self.defaultSchedule
     @State private var notifications = true
+    /// Pinned to the zone the Mac is in now, i.e. your home zone; Settings can change it later
+    @State private var zone = ScheduleTimeZone.fixedToMac()
+    @State private var asksOnChange = true
     /// nil until checked, so the Homebrew row can show a spinner first
     @State private var brewExecutable: URL?
     @State private var brewVersion: String?
@@ -31,7 +34,7 @@ struct SetupView: View {
             Form {
                 homebrewSection
                 Section {
-                    ScheduleFields(draft: $draft)
+                    ScheduleFields(draft: $draft, zone: $zone, asksOnChange: $asksOnChange)
                     Toggle("Notify me when an update finishes", isOn: $notifications)
                 } header: {
                     Text("When to Update")
@@ -174,7 +177,8 @@ struct SetupView: View {
         isSaving = true
         defer { isSaving = false }
         do {
-            try await model.completeSetup(schedule: draft, notifications: notifications, brewExecutable: brewExecutable)
+            model.asksOnTimeZoneChange = asksOnChange
+            try await model.completeSetup(schedule: draft, zone: zone, notifications: notifications, brewExecutable: brewExecutable)
         } catch {
             errorMessage = error.localizedDescription
         }

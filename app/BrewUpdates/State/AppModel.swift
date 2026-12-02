@@ -32,6 +32,8 @@ final class AppModel {
     /// Why installing the bundled script or moving the LaunchAgent over failed, shown in a
     /// banner. Set by `prepareInstallation()` (AppModel+Installation.swift)
     var installationError: String?
+    /// The Mac is in another time zone than the schedule; the banner asks what to do (AppModel+ScheduleZone.swift)
+    var timeZoneChange: TimeZoneChange?
     /// Shows the banner about macOS's App Management permission (AppModel+AppManagement.swift)
     var appManagementNotice = false
     /// Shows the first-run setup sheet when set (AppModel+Installation.swift)
@@ -109,7 +111,7 @@ final class AppModel {
     var doctorIssues: [DoctorIssue] {
         DoctorIssue.merging(report: doctor.latest?.report.issues ?? [], app: appDoctorIssues)
     }
-    var nextScheduledRun: Date? { isLaunchAgentLoaded == false ? nil : schedule?.nextRun(after: .now) }
+    var nextScheduledRun: Date? { isLaunchAgentLoaded == false ? nil : schedule?.nextRun(after: .now, in: scheduleTimeZoneResolved) }
 
     var isScriptOutdated: Bool {
         guard hasCheckedScript else { return false }
@@ -133,6 +135,7 @@ final class AppModel {
         registerAppLocation()
         // Before the first refresh, so it reads the installed script and the current LaunchAgent
         await prepareInstallation()
+        observeScheduleZone()
         // Outdated counts change when taps update, so re-check hourly; reading installed
         // packages is local and quick
         periodicRefreshTask = Task { [weak self] in
@@ -211,6 +214,7 @@ final class AppModel {
         } catch {
             applySchedule(.failure(error))
         }
+        await evaluateScheduleZone()
     }
 
     private func applySchedule(_ result: Result<Schedule, Error>) {
@@ -360,13 +364,6 @@ extension AppModel {
     // MARK: Settings
     // These throw instead of setting `actionError`, because the Settings window shows
     // errors next to its Save button rather than in the main window.
-
-    func saveSchedule(_ draft: ScheduleDraft) async throws {
-        // Reloading the LaunchAgent stops a scheduled run that is in progress
-        guard runningPID == nil else { throw LaunchAgentError.runInProgress }
-        try await LaunchAgentService(paths: paths).save(draft, isLoaded: isLaunchAgentLoaded == true)
-        await reloadSettings()
-    }
 
     func setScheduleEnabled(_ enabled: Bool) async throws {
         guard runningPID == nil else { throw LaunchAgentError.runInProgress }

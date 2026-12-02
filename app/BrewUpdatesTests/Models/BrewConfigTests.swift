@@ -24,4 +24,13 @@ struct BrewConfigTests {
     @Test func defaultSeveritiesMatchScript() {
         #expect(BrewConfig().securitySeverities == [.high, .critical])
     }
+
+    @Test func scheduleTimeZoneFollowsTheMacUnlessAValidZoneIsSet() {
+        #expect(BrewConfig().scheduleTimeZone == .followMac)
+        #expect(BrewConfig.parse("SCHEDULE_TIMEZONE=local").scheduleTimeZone == .followMac)
+        #expect(BrewConfig.parse("SCHEDULE_TIMEZONE=\"America/New_York\"").scheduleTimeZone == .fixed("America/New_York"))
+        // Not a time zone: the script ignores it too
+        #expect(BrewConfig.parse("SCHEDULE_TIMEZONE=Mars/Olympus").scheduleTimeZone == .followMac)
+        #expect(BrewConfig.parse("SCHEDULE_TIMEZONE=$(date)").scheduleTimeZone == .followMac)
+    }
 }

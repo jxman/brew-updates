@@ -170,3 +170,57 @@ struct LaunchAgentServiceTests {
         #expect(launchctl.calls.isEmpty)
     }
 }
+
+// MARK: - Gated schedule
+
+extension LaunchAgentServiceTests {
+    @Test func convertsAnOlderPlistToTheGatedForm() async throws {
+        let home = try TemporaryHome()
+        let paths = AppPaths(home: home.url)
+        try makeLaunchAgentsFolder(paths)
+        try legacyPlist.write(to: paths.launchAgentPlist)
+        let launchctl = FakeLaunchctl(loaded: [newTarget])
+
+        let changed = try await LaunchAgentService(paths: paths, launchctl: launchctl.run).upgradeToGatedSchedule()
+
+        #expect(changed)
+        let schedule = try Schedule.parse(plistData: Data(contentsOf: paths.launchAgentPlist))
+        #expect(schedule.isGated)
+        #expect(schedule.intervals == [CalendarInterval(minute: 0, hour: 8)])
+        #expect(schedule.scriptArguments == ["--yes", "--verbose"])
+        // The loaded job is reloaded so launchd picks up the half-hourly wake-ups
+        #expect(launchctl.changes == [["bootout", newTarget], ["bootstrap", domain, paths.launchAgentPlist.path]])
+        #expect(FileManager.default.fileExists(atPath: paths.launchAgentPlist.appendingPathExtension("app-backup").path))
+    }
+
+    @Test func leavesAGatedPlistAlone() async throws {
+        let home = try TemporaryHome()
+        let paths = AppPaths(home: home.url)
+        try makeLaunchAgentsFolder(paths)
+        try ScheduleDraft().updatedPlist(legacyPlist).write(to: paths.launchAgentPlist)
+        let launchctl = FakeLaunchctl(loaded: [newTarget])
+
+        let changed = try await LaunchAgentService(paths: paths, launchctl: launchctl.run).upgradeToGatedSchedule()
+
+        #expect(!changed)
+        #expect(launchctl.changes.isEmpty)
+    }
+
+    @Test func doesNotReloadAJobThatIsOff() async throws {
+        let home = try TemporaryHome()
+        let paths = AppPaths(home: home.url)
+        try makeLaunchAgentsFolder(paths)
+        try legacyPlist.write(to: paths.launchAgentPlist)
+        let launchctl = FakeLaunchctl()
+
+        #expect(try await LaunchAgentService(paths: paths, launchctl: launchctl.run).upgradeToGatedSchedule())
+        #expect(launchctl.changes.isEmpty)
+    }
+
+    @Test func gatingDoesNothingWithoutAPlist() async throws {
+        let home = try TemporaryHome()
+        let launchctl = FakeLaunchctl()
+        #expect(try await !LaunchAgentService(paths: AppPaths(home: home.url), launchctl: launchctl.run).upgradeToGatedSchedule())
+        #expect(launchctl.calls.isEmpty)
+    }
+}

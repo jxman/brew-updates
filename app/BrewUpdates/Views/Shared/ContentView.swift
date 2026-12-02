@@ -32,6 +32,9 @@ struct ContentView: View {
                         link: ("Get Homebrew at brew.sh", URL(string: "https://brew.sh")!)
                     )
                 }
+                if let change = model.timeZoneChange {
+                    TimeZoneBanner(change: change)
+                }
                 if model.appManagementNotice {
                     AppManagementBanner()
                 }
@@ -276,6 +279,40 @@ private struct InstallationBanner: View {
         .padding(.horizontal)
         .padding(.vertical, 8)
         .background(.orange.opacity(0.12))
+    }
+}
+
+/// The Mac is in another time zone than the schedule: run at the same time of day here, or
+/// keep the schedule where it is.
+private struct TimeZoneBanner: View {
+    @Environment(AppModel.self) private var model
+    let change: TimeZoneChange
+
+    private var message: String {
+        guard let schedule = model.schedule else { return "This Mac's time zone changed." }
+        let draft = ScheduleDraft(schedule: schedule)
+        let times = change.times(hour: draft.hour, minute: draft.minute)
+        return "You're in \(TimeZoneChange.name(of: change.mac)). Updates run at \(times.scheduled) "
+            + "\(TimeZoneChange.name(of: change.schedule)), which is \(times.here) here."
+    }
+
+    var body: some View {
+        HStack {
+            Image(systemName: "globe")
+                .foregroundStyle(.blue)
+            Text(message)
+            Spacer()
+            Button("Run at \(model.schedule.map { ScheduleDraft(schedule: $0).timeText } ?? "that time") here") {
+                Task { await model.moveScheduleToThisMac() }
+            }
+            Button("Keep \(TimeZoneChange.name(of: change.schedule))") {
+                Task { await model.keepScheduleTimeZone() }
+            }
+        }
+        .font(.callout)
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .background(.blue.opacity(0.12))
     }
 }
 

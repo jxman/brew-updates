@@ -8,12 +8,17 @@ struct ScheduleSettingsView: View {
     /// What is on disk, and the edited copy. Comparing them tells us if there are unsaved changes.
     @State private var original = ScheduleDraft()
     @State private var draft = ScheduleDraft()
+    /// The schedule's time zone and the "ask when it changes" choice, edited and saved with the draft
+    @State private var originalZone = ScheduleTimeZone.followMac
+    @State private var zone = ScheduleTimeZone.followMac
+    @State private var originalAsks = true
+    @State private var asksOnChange = true
     @State private var isSaving = false
     @State private var isTogglingEnabled = false
     @State private var saveError: String?
     @State private var savedMessage: String?
 
-    private var hasChanges: Bool { draft != original }
+    private var hasChanges: Bool { draft != original || zone != originalZone || asksOnChange != originalAsks }
     private var isInstalled: Bool { model.schedule != nil }
 
     var body: some View {
@@ -42,7 +47,11 @@ struct ScheduleSettingsView: View {
                 saveError: saveError,
                 isSaving: isSaving,
                 savedMessage: $savedMessage,
-                onRevert: { draft = original },
+                onRevert: {
+                    draft = original
+                    zone = originalZone
+                    asksOnChange = originalAsks
+                },
                 onSave: { Task { await save() } }
             )
         }
@@ -54,6 +63,9 @@ struct ScheduleSettingsView: View {
         }
         // Pick up outside changes, but never throw away the user's unsaved edits
         .onChange(of: model.schedule) {
+            if !hasChanges { load() }
+        }
+        .onChange(of: model.config) {
             if !hasChanges { load() }
         }
     }
@@ -73,8 +85,8 @@ struct ScheduleSettingsView: View {
                     }
                 }
                 .foregroundStyle(.secondary)
-            } else if model.isLaunchAgentLoaded == true, let next = original.schedule.nextRun(after: .now) {
-                LabeledContent("Next run", value: next.formatted(date: .abbreviated, time: .shortened))
+            } else if model.isLaunchAgentLoaded == true, let next = nextRunText() {
+                LabeledContent("Next run", value: next)
             } else if model.isLaunchAgentLoaded == false {
                 Text("Scheduled updates are off. Updates only run when started from the app or Terminal.")
                     .foregroundStyle(.secondary)
@@ -84,7 +96,7 @@ struct ScheduleSettingsView: View {
 
     private var whenSection: some View {
         Section("When") {
-            ScheduleFields(draft: $draft)
+            ScheduleFields(draft: $draft, zone: $zone, asksOnChange: $asksOnChange)
         }
     }
 
@@ -134,21 +146,30 @@ struct ScheduleSettingsView: View {
         let loaded = model.schedule.map(ScheduleDraft.init(schedule:)) ?? ScheduleDraft()
         original = loaded
         draft = loaded
+        originalZone = model.scheduleTimeZone
+        zone = originalZone
+        originalAsks = model.asksOnTimeZoneChange
+        asksOnChange = originalAsks
+    }
+
+    /// The saved schedule's next run, in the schedule's own time zone ("Dec 3, 2026 at 8:00 AM")
+    private func nextRunText() -> String? {
+        let zone = originalZone.resolved()
+        return original.schedule.nextRun(after: .now, in: zone)
+            .map { $0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: zone)) }
     }
 
     /// "Saved · next run Nov 18, 2026 at 8:00 AM", or just "Saved" when scheduled runs are off
     private func savedConfirmation() -> String {
-        guard model.isLaunchAgentLoaded == true, let next = original.schedule.nextRun(after: .now) else {
-            return "Saved"
-        }
-        return "Saved · next run \(next.formatted(date: .abbreviated, time: .shortened))"
+        guard model.isLaunchAgentLoaded == true, let next = nextRunText() else { return "Saved" }
+        return "Saved · next run \(next)"
     }
 
     private func save() async {
         isSaving = true
         defer { isSaving = false }
         do {
-            try await model.saveSchedule(draft)
+            try await model.saveSchedule(draft, zone: zone, asksOnChange: asksOnChange)
             saveError = nil
             load()
             savedMessage = savedConfirmation()

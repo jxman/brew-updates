@@ -3,7 +3,7 @@ import Foundation
 /// Facts about the installation: installed script, LaunchAgent, config and disk space.
 struct SystemStatus: Sendable {
     /// Oldest script that writes the summary files the app depends on
-    static let minimumScriptVersion = SemanticVersion("2.6.0")!
+    static let minimumScriptVersion = SemanticVersion("2.8.0")!
 
     let paths: AppPaths
 

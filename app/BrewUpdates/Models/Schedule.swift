@@ -74,10 +74,18 @@ struct CalendarInterval: Sendable, Equatable {
 }
 
 /// The LaunchAgent's schedule and the arguments it runs the script with.
+private let gateFlag = "--scheduled-gate"
+
 struct Schedule: Sendable, Equatable {
+    /// The schedule as the user sees it ("daily at 08:00"). For a gated plist these come from
+    /// the `--scheduled-gate` argument, not from `StartCalendarInterval`, which then only says
+    /// when launchd wakes the script (every half hour).
     let intervals: [CalendarInterval]
-    /// Script flags from ProgramArguments, e.g. `--yes --verbose`
+    /// Script flags from ProgramArguments, e.g. `--yes --verbose`, without the gate
     let scriptArguments: [String]
+    /// True when the plist starts the script every half hour and the script applies the
+    /// schedule in its own time zone (`--scheduled-gate`). False for plists from before app 1.10.
+    var isGated = false
 
     var description: String { description(locale: .current) }
 
@@ -91,13 +99,40 @@ struct Schedule: Sendable, Equatable {
             .min()
     }
 
+    /// The next run when the schedule's times are in `timeZone` (the instant, shown in any zone)
+    func nextRun(after date: Date, in timeZone: TimeZone) -> Date? {
+        var calendar = Calendar.current
+        calendar.timeZone = timeZone
+        return nextRun(after: date, calendar: calendar)
+    }
+
+    /// `daily@08:00`, `weekly@08:00@0,3` or `monthly@08:00@15` as the intervals it means
+    static func intervals(forGate gate: String) -> [CalendarInterval]? {
+        let parts = gate.split(separator: "@", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count >= 2 else { return nil }
+        let time = parts[1].split(separator: ":").compactMap { Int($0) }
+        guard time.count == 2 else { return nil }
+        let (hour, minute) = (time[0], time[1])
+        switch (parts[0], parts.count) {
+        case ("daily", 2):
+            return [CalendarInterval(minute: minute, hour: hour)]
+        case ("weekly", 3):
+            let days = parts[2].split(separator: ",").compactMap { Int($0) }
+            return days.isEmpty ? nil : days.map { CalendarInterval(minute: minute, hour: hour, weekday: $0) }
+        case ("monthly", 3):
+            return Int(parts[2]).map { [CalendarInterval(minute: minute, hour: hour, day: $0)] }
+        default:
+            return nil
+        }
+    }
+
     /// Parses a LaunchAgent plist. `StartCalendarInterval` may be one dictionary or an array of them.
     static func parse(plistData: Data) throws -> Schedule {
         guard let plist = try PropertyListSerialization.propertyList(from: plistData, format: nil) as? [String: Any] else {
             throw CocoaError(.propertyListReadCorrupt)
         }
 
-        let intervals: [CalendarInterval]
+        var intervals: [CalendarInterval]
         switch plist["StartCalendarInterval"] {
         case let dict as [String: Any]:
             intervals = [CalendarInterval(plistDictionary: dict)]
@@ -109,7 +144,16 @@ struct Schedule: Sendable, Equatable {
 
         // ProgramArguments is [<launcher or /bin/bash>, "<script path>", flags...]; keep only the flags
         let arguments = plist["ProgramArguments"] as? [String] ?? []
-        let flags = arguments.drop { !$0.hasPrefix("-") }
-        return Schedule(intervals: intervals, scriptArguments: Array(flags))
+        var flags = Array(arguments.drop { !$0.hasPrefix("-") })
+
+        // The gate and its value are not a flag the user chose; they carry the schedule itself
+        var isGated = false
+        if let index = flags.firstIndex(of: gateFlag), index + 1 < flags.count,
+           let gated = Schedule.intervals(forGate: flags[index + 1]) {
+            intervals = gated
+            isGated = true
+            flags.removeSubrange(index...index + 1)
+        }
+        return Schedule(intervals: intervals, scriptArguments: flags, isGated: isGated)
     }
 }

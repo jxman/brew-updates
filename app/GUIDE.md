@@ -677,6 +677,17 @@ The view does a `switch` over the plan to choose its text and buttons, and the T
 reuses `AppUninstaller`'s injectable `discard`, so tests delete a temp folder instead of filling
 your real Trash.
 
+### 38. Why the schedule wakes the script every half hour
+
+launchd can only say "at 8:00" in the Mac's own time zone, and it remembers the zone it saw at
+login, so after a flight an "8 AM" job fired at 5 AM and reloading it didn't help. The fix moves the
+decision into the script: the LaunchAgent starts it at :00 and :30 with `--scheduled-gate
+daily@08:00`, and the script asks `date` (with `TZ` set to `SCHEDULE_TIMEZONE`) whether 8:00 has
+come where you live and whether it already ran today. In Swift, `ScheduleDraft` writes the gate and
+`Schedule.parse` reads it back, so the rest of the app still sees "Daily at 08:00".
+`TimeZoneChange` is a small value type with a pure `detect` function, which is why the question
+"should we ask?" is tested without any UI.
+
 ## Trying the actions safely
 
 - **Check for Updates** (toolbar, ⇧⌘U, or the menu bar) runs `brew update` to fetch the latest

@@ -40,10 +40,10 @@ enum LaunchAgentPlist {
     /// Notifications aren't set here: `ENABLE_NOTIFICATIONS` in `~/.brew_update_config` (what
     /// Settings > Updates edits) overrides the environment anyway.
     static func make(_ draft: ScheduleDraft, paths: AppPaths, searchPath: String) throws -> Data {
-        let intervals = draft.intervals.map(\.plistDictionary)
+        let intervals = draft.launchdIntervals.map(\.plistDictionary)
         let plist: [String: Any] = [
             "Label": AppPaths.launchAgentLabel,
-            "ProgramArguments": [paths.deployedLauncher.path, paths.deployedScript.path] + draft.scriptArguments,
+            "ProgramArguments": [paths.deployedLauncher.path, paths.deployedScript.path] + draft.launchdArguments,
             "EnvironmentVariables": ["PATH": searchPath, "HOME": paths.home.path],
             "StartCalendarInterval": intervals.count == 1 ? intervals[0] as Any : intervals as Any,
             "StandardOutPath": paths.launchAgentLog.path,

@@ -20,6 +20,9 @@ struct BrewConfig: Sendable, Equatable {
         return Set(raw.split(separator: ",").map { Severity(grype: String($0)) })
     }
 
+    /// The time zone the schedule's time is in; follows the Mac when unset (like the script)
+    var scheduleTimeZone: ScheduleTimeZone { ScheduleTimeZone(configValue: values[ScheduleTimeZone.configKey]) }
+
     func isExcluded(_ package: InstalledPackage) -> Bool {
         let excluded = package.kind == .formula ? excludedFormulae : excludedCasks
         return excluded.contains(package.name) || excluded.contains(package.fullName)

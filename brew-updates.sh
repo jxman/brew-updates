@@ -14,7 +14,7 @@ set -o pipefail
 ###################
 # Configuration
 ###################
-readonly SCRIPT_VERSION="2.7.2"
+readonly SCRIPT_VERSION="2.8.0"
 # Version of the <run>.summary.json format consumed by the UI (see docs/run-summary-schema.md)
 readonly SUMMARY_SCHEMA_VERSION=1
 
@@ -46,6 +46,8 @@ MAX_RETRIES=3
 TIMEOUT=300
 readonly MIN_DISK_SPACE_GB=1
 readonly CONFIG_FILE="${HOME}/.brew_update_config"
+# One line: the day (YYYYMMDD, in the schedule's time zone) a scheduled run last started
+readonly SCHEDULE_MARKER="${LOG_DIR}/.last-scheduled-run"
 
 # Exit codes
 readonly EXIT_SUCCESS=0
@@ -73,6 +75,10 @@ SKIP_CLEANUP=false
 SKIP_SECURITY_SCAN=false
 # Space-separated package names from --packages (empty = all outdated packages)
 REQUESTED_PACKAGES=""
+# From --scheduled-gate (see scheduled_gate_open); empty = run immediately, as for manual runs
+SCHEDULE_GATE=""
+# The day (YYYYMMDD in the schedule's time zone) the gate let this run through
+SCHEDULE_GATE_DAY=""
 
 # Configuration variables (can be set via config file)
 MAX_BACKUP_COUNT=5
@@ -403,6 +409,11 @@ OPTIONS:
     -c, --skip-cleanup      Skip cleanup operations
         --skip-security-scan Skip vulnerability scanning (grype and brew vulns)
     -p, --packages LIST     Only upgrade these packages (space- or comma-separated)
+        --scheduled-gate SPEC
+                            Used by the LaunchAgent, which starts the script every half
+                            hour: run only when SPEC (daily@HH:MM, weekly@HH:MM@0,3 or
+                            monthly@HH:MM@15) has come due in the time zone of
+                            SCHEDULE_TIMEZONE, once per day. Otherwise exit quietly
         --no-color          Disable colored output (also honors NO_COLOR)
         --version           Show version and exit
     -h, --help              Show this help message
@@ -473,6 +484,15 @@ parse_arguments() {
                 local -a package_names=()
                 read -ra package_names <<< "$package_list"
                 REQUESTED_PACKAGES="${package_names[*]}"
+                shift 2
+                ;;
+            --scheduled-gate)
+                if [[ $# -lt 2 ]]; then
+                    log_error "--scheduled-gate requires a schedule"
+                    exit $EXIT_GENERAL_ERROR
+                fi
+                validate_input "$2" '^(daily@[0-9]{2}:[0-9]{2}|weekly@[0-9]{2}:[0-9]{2}@[0-6](,[0-6])*|monthly@[0-9]{2}:[0-9]{2}@[0-9]{1,2})$' "schedule" || exit $EXIT_GENERAL_ERROR
+                SCHEDULE_GATE="$2"
                 shift 2
                 ;;
             --no-color)
@@ -556,6 +576,64 @@ acquire_lock() {
 
     echo "$$" > "$LOCK_DIR/pid"
     LOCK_HELD=true
+}
+
+# SCHEDULE_TIMEZONE from the config file without logging or creating anything: the gate runs
+# before the script has touched a single file. Prints an IANA name (e.g. America/New_York),
+# or nothing for "follow this Mac" (unset, "local", or a name that isn't a time zone here).
+read_schedule_timezone() {
+    local zone="" key value
+    if [[ -f "$CONFIG_FILE" ]]; then
+        while IFS='=' read -r key value || [[ -n "$key" ]]; do
+            [[ "$key" =~ ^[[:space:]]*# ]] && continue
+            [[ "$(trim_whitespace "$key")" == "SCHEDULE_TIMEZONE" ]] && zone="$(normalize_config_value "${value:-}")"
+        done < "$CONFIG_FILE"
+    fi
+    if [[ "$zone" =~ ^[A-Za-z0-9_+/-]+$ && -f "/var/db/timezone/zoneinfo/$zone" ]]; then
+        printf '%s' "$zone"
+    fi
+}
+
+# The LaunchAgent starts the script every half hour with --scheduled-gate, because launchd
+# can only fire at times in the Mac's *current* time zone (and keeps the zone it saw at login).
+# The schedule's own time zone is applied here instead: run when the scheduled time has come
+# in that zone and no scheduled run has started there today, so a Mac that was asleep at 8 AM
+# catches up when it wakes. Returns 1 (skip) otherwise. Does no logging and writes nothing.
+#
+# BREW_UPDATE_GATE_NOW ("YYYYMMDD HHMM W DD", W = weekday 0-6) replaces the clock for tests.
+scheduled_gate_open() {
+    [[ -z "$SCHEDULE_GATE" ]] && return 0
+
+    local kind="${SCHEDULE_GATE%%@*}" rest="${SCHEDULE_GATE#*@}"
+    local at="${rest%%@*}" extra=""
+    [[ "$rest" == *@* ]] && extra="${rest#*@}"
+    local due_hm="${at/:/}"
+
+    local zone now
+    zone="$(read_schedule_timezone)"
+    if [[ -n "${BREW_UPDATE_GATE_NOW:-}" ]]; then
+        now="$BREW_UPDATE_GATE_NOW"
+    elif [[ -n "$zone" ]]; then
+        now="$(TZ="$zone" date '+%Y%m%d %H%M %w %d')"
+    else
+        now="$(date '+%Y%m%d %H%M %w %d')"
+    fi
+    local today now_hm weekday day
+    read -r today now_hm weekday day <<< "$now"
+
+    # 10# stops 0800 being read as octal
+    (( 10#$now_hm >= 10#$due_hm )) || return 1
+    case "$kind" in
+        weekly) [[ ",$extra," == *",$weekday,"* ]] || return 1 ;;
+        monthly) (( 10#$day == 10#$extra )) || return 1 ;;
+    esac
+
+    local last=""
+    [[ -f "$SCHEDULE_MARKER" ]] && IFS= read -r last < "$SCHEDULE_MARKER" || true
+    [[ "$last" == "$today" ]] && return 1
+
+    SCHEDULE_GATE_DAY="$today"
+    return 0
 }
 
 # scheduled = launched by our LaunchAgent; BREW_UPDATE_TRIGGER lets callers (e.g. the UI) label runs
@@ -1918,8 +1996,13 @@ main() {
     # Parse command line arguments first (needed for setup)
     parse_arguments "$@"
 
+    # A scheduled start that isn't due (or already ran today) leaves without a trace
+    scheduled_gate_open || exit $EXIT_SUCCESS
+
     # Exit before touching any files if another run holds the lock
     acquire_lock || exit $?
+    # Marked once the lock is ours, so a start that found a run in progress tries again
+    [[ -n "$SCHEDULE_GATE_DAY" ]] && echo "$SCHEDULE_GATE_DAY" > "$SCHEDULE_MARKER"
     detect_trigger
 
     print_header

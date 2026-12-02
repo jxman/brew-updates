@@ -106,6 +106,29 @@ struct LaunchAgentService: Sendable {
         }
     }
 
+    /// Converts a plist from before app 1.10 (launchd fires at "Hour 8" in whatever zone it
+    /// cached at login) to the gated form: launchd wakes the script every half hour and the
+    /// script applies the schedule in `SCHEDULE_TIMEZONE`. Keeps the schedule and flags; a shape
+    /// the editor can't show (several times a day) is left alone. Returns true if it changed.
+    ///
+    /// The caller must hold the run lock: the reload stops a run in progress.
+    func upgradeToGatedSchedule() async throws -> Bool {
+        guard FileManager.default.fileExists(atPath: paths.launchAgentPlist.path) else { return false }
+        let original = try Data(contentsOf: paths.launchAgentPlist)
+        let schedule = try Schedule.parse(plistData: original)
+        guard !schedule.isGated, !schedule.intervals.isEmpty else { return false }
+        let draft = ScheduleDraft(schedule: schedule)
+        guard draft.isRepresentable else { return false }
+
+        let wasLoaded = await isLoaded(target)
+        try original.write(to: backupURL, options: .atomic)
+        try draft.updatedPlist(original).write(to: paths.launchAgentPlist, options: .atomic)
+        if wasLoaded {
+            try await reload()
+        }
+        return true
+    }
+
     /// Makes an existing LaunchAgent run the app's installed script under the app's label,
     /// keeping its schedule, flags and on/off state.
     ///
