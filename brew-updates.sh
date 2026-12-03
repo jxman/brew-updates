@@ -14,7 +14,7 @@ set -o pipefail
 ###################
 # Configuration
 ###################
-readonly SCRIPT_VERSION="2.8.0"
+readonly SCRIPT_VERSION="2.8.1"
 # Version of the <run>.summary.json format consumed by the UI (see docs/run-summary-schema.md)
 readonly SUMMARY_SCHEMA_VERSION=1
 
@@ -399,10 +399,12 @@ Usage: $(basename "$0") [OPTIONS]
 
 OPTIONS:
     -d, --dry-run           Show what would be updated without making changes
-                            (uses the package index from the last brew update)
+                            (uses the package index from the last brew update;
+                            takes no backup)
         --check             Like --dry-run, but runs brew update first so the
-                            list of pending upgrades is current. Only Homebrew
-                            and its package index change, no installed packages
+                            list of pending upgrades is current, and skips the
+                            cleanup preview. Only Homebrew and its package index
+                            change, no installed packages
     -v, --verbose           Enable verbose logging
     -y, --yes               Automatically answer yes to prompts
     -s, --skip-casks        Skip cask updates
@@ -734,6 +736,13 @@ check_disk_space() {
 # Backup Functions
 ###################
 create_backup() {
+    # A dry run (and --check) installs and removes nothing, so there is nothing to protect,
+    # and its backup would rotate out the ones taken around real upgrades
+    if [[ "$DRY_RUN" == true ]]; then
+        log_message "⏭️  Skipping backup (no packages will be changed)"
+        return $EXIT_SUCCESS
+    fi
+
     log_message "📑 Creating Homebrew backup..."
 
     if brew bundle dump --file="$BACKUP_FILE" 2>/dev/null; then
@@ -1279,19 +1288,23 @@ run_security_scan() {
     local vuln_count=0
 
     # Dry runs scan too: grype only reads the Cellar, and every run then has both scanners' reports
-    # Scan Homebrew Cellar for vulnerabilities (table format for quick view)
+    # One scan writes both reports: the table for a quick view and JSON for the detailed one
     log_verbose "Scanning $(brew --prefix)/Cellar for vulnerabilities..."
-    # Exit code intentionally ignored - vulnerabilities are informational, not fatal
+    local grype_json_tmp="${security_json}.tmp"
+    local grype_errors="${security_file}.err"
+    # Exit code intentionally ignored - the reports show whether the scan worked
     # shellcheck disable=SC2015  # Using short-circuit OR for intentional non-critical behavior
-    grype dir:"$(brew --prefix)/Cellar" --only-fixed -q > "$security_file" 2>&1 && true || true
+    grype dir:"$(brew --prefix)/Cellar" --only-fixed -q \
+        -o table="$security_file" -o json="$grype_json_tmp" > /dev/null 2> "$grype_errors" && true || true
+    if [[ ! -s "$security_file" ]]; then
+        log_verbose "grype failed: $(awk 'NR <= 3' "$grype_errors" 2>/dev/null || true)"
+        rm -f "$security_file"
+    fi
+    rm -f "$grype_errors"
 
-    # Also generate JSON output for detailed analysis with file paths
-    # Note: JSON scan can take longer, run in background if needed
     if command -v jq &> /dev/null; then
         log_verbose "Generating detailed vulnerability report with file paths..."
-        # Grype writes PURL errors and other messages to stderr, filter them out
-        local grype_json_tmp="${security_json}.tmp"
-        if grype dir:"$(brew --prefix)/Cellar" --only-fixed -o json 2>&1 | grep -v "^error purl\|^\[" > "$grype_json_tmp" && [[ -s "$grype_json_tmp" ]]; then
+        if [[ -s "$grype_json_tmp" ]]; then
             # Parse JSON to create detailed report with file paths
             {
                 echo "VULNERABILITY REPORT WITH FILE PATHS"
@@ -1321,6 +1334,7 @@ HOMEBREW PACKAGE: \(.artifact.locations[0].path // "" | split("/") | .[4] // "Un
         fi
     else
         log_verbose "jq not found - detailed vulnerability report not generated"
+        [[ -s "$grype_json_tmp" ]] && mv "$grype_json_tmp" "$security_json"
     fi
 
     # Count vulnerabilities found
@@ -1484,7 +1498,11 @@ check_outdated_vulns() {
         jq -r '.[] | "  - \(.name): \(.vulnerability_count)"' <<< "$VULNS_BEFORE_UPGRADE_JSON" | while IFS= read -r line; do
             log_message "$line"
         done
-        log_message "   The scan after the upgrade shows which ones remain"
+        if [[ "$DRY_RUN" == true ]]; then
+            log_message "   Nothing is upgraded in this run"
+        else
+            log_message "   The scan after the upgrade shows which ones remain"
+        fi
     else
         log_verbose "No known vulnerabilities in the installed versions of outdated formulae"
     fi
@@ -1630,6 +1648,13 @@ cleanup_homebrew() {
         return $EXIT_SUCCESS
     fi
 
+    # A check only reports pending upgrades; --dry-run still previews the cleanup
+    if [[ "$CHECK_MODE" == true ]]; then
+        CLEANUP_STATUS="skipped"
+        log_message "⏭️  Skipping cleanup (check only)"
+        return $EXIT_SUCCESS
+    fi
+
     log_message "4️⃣  Cleaning up Homebrew..."
 
     if [[ "$DRY_RUN" == true ]]; then
@@ -1765,8 +1790,10 @@ show_file_links() {
     fi
 
     # Backup file
-    echo -n "  💾 Backup: "
-    create_clickable_link "$BACKUP_FILE"
+    if [[ "$BACKUP_CREATED" == true ]]; then
+        echo -n "  💾 Backup: "
+        create_clickable_link "$BACKUP_FILE"
+    fi
 
     # Log directory
     echo -n "  📂 All Logs: "
@@ -1788,7 +1815,9 @@ show_file_links() {
     if [[ -f "${LOG_FILE%.log}.doctor.log" ]]; then
         echo -e "  ${GREEN}open \"${LOG_FILE%.log}.doctor.log\"${NC}  # Open doctor report"
     fi
-    echo -e "  ${GREEN}open \"$BACKUP_FILE\"${NC}  # Open backup file"
+    if [[ "$BACKUP_CREATED" == true ]]; then
+        echo -e "  ${GREEN}open \"$BACKUP_FILE\"${NC}  # Open backup file"
+    fi
     echo -e "  ${GREEN}open \"$LOG_DIR\"${NC}  # Open log directory"
     echo -e "  ${GREEN}open \"$BACKUP_DIR\"${NC}  # Open backup directory"
 
@@ -1812,11 +1841,11 @@ show_final_summary() {
     print_separator
 
     echo "  ✓ System checks completed"
-    echo "  ✓ Backup created: $(basename "$BACKUP_FILE")"
+    [[ "$BACKUP_CREATED" == true ]] && echo "  ✓ Backup created: $(basename "$BACKUP_FILE")"
     echo "  ✓ Homebrew updated"
     echo "  ✓ Package updates processed"
     echo "  ✓ Health checks completed"
-    [[ "$SKIP_CLEANUP" == false ]] && echo "  ✓ Cleanup performed"
+    [[ "$SKIP_CLEANUP" == false && "$DRY_RUN" != true ]] && echo "  ✓ Cleanup performed"
 
     # Show clickable file links
     show_file_links

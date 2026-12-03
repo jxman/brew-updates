@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Script (2.8.1)
+
+- Checks and dry runs no longer take a Brewfile backup. They change no packages, and their
+  backups were rotating out the ones taken around real upgrades
+- `--check` skips the cleanup preview (`cleanup.status` is `skipped`); `--dry-run` keeps it
+- Grype scans once per run and writes the table and JSON reports from that scan, instead of
+  scanning twice
+- A dry run no longer says a scan after the upgrade will follow, or that cleanup was performed
+
+### App
+
+- The empty Backups screen says backups come from updates and upgrades
+
 ## [App 1.10.1] - 2026-12-02
 
 ### App

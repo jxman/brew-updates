@@ -59,7 +59,7 @@ instead of parsing the human-readable logs.
 | `skipped.self_update` | string[] | The app's own cask (`brew-updates`), outdated but left to the app's updater (Sparkle). Added in 2.7.2; missing before |
 | `skipped.pinned` | string[] | Outdated but pinned (`brew pin`) |
 | `skipped.not_outdated` | string[] | Requested with `--packages` but not outdated or not installed |
-| `backup.created` | bool | Brewfile backup succeeded |
+| `backup.created` | bool | Brewfile backup succeeded. `false` in dry runs and checks since 2.8.1, which take none |
 | `backup.path` | string \| null | Backup file, or `null` if missing or already rotated out |
 | `doctor.status` | string | `ok`, `warnings`, `errors`, `not_run` |
 | `security.status` | string | `completed`, `skipped`, `disabled`, `unavailable` (no grype), `failed`, `not_run`. Runs in dry runs too since 2.4.1; older dry runs report `dry_run` |

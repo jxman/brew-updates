@@ -16,7 +16,7 @@ A Mac app that keeps Homebrew and everything you installed with it updated, back
 ## What it does
 
 - **Unattended updates.** A LaunchAgent runs the script daily at 3 AM: `brew update`, upgrade outdated formulae and casks (respecting pins and exclusions), then `brew cleanup`.
-- **Safety net.** Before every run it takes a Brewfile backup. Runs never overlap, network calls retry with backoff, and each step has its own exit code.
+- **Safety net.** Before every update or upgrade it takes a Brewfile backup. Runs never overlap, network calls retry with backoff, and each step has its own exit code.
 - **Health and security reports.** Every run saves a `brew doctor` report, a [Grype](https://github.com/anchore/grype) vulnerability scan of the Cellar, a `brew vulns` (OSV.dev) scan of installed formulae, and a list of deprecated or disabled packages.
 - **Machine-readable results.** Each run writes a `*.summary.json` and ends with one macOS notification; with the app installed, the app shows it and clicking it opens the run.
 - **Housekeeping visibility.** The app shows what you can clean up: packages nothing needs any more, deprecated or disabled packages, and packages with security issues you might want to upgrade, replace or remove.
@@ -277,7 +277,7 @@ flowchart TD
     lock --> cfg["Load config + env vars<br/>validate input"]
     cfg --> pre{"Pre-flight<br/>brew, git, ≥1 GB disk, network"}
     pre -- "fail" --> exitp(["Exit 2 / 3 / 4"])
-    pre --> backup["Brewfile backup<br/>rotate to MAX_BACKUP_COUNT"]
+    pre --> backup["Brewfile backup (not on dry runs)<br/>rotate to MAX_BACKUP_COUNT"]
     backup --> update["brew update<br/>(retry with backoff)"]
     update --> outdated["Find outdated packages<br/>drop pinned, excluded, auto_updates casks"]
     outdated --> before["brew vulns on outdated formulae<br/>(advisory, never blocks)"]
@@ -285,7 +285,7 @@ flowchart TD
     upgrade --> doctor["brew doctor → *.doctor.log<br/>deprecated/disabled check"]
     doctor --> scan["Grype scan → *.security.*"]
     scan --> vulns["brew vulns → *.vulns.json"]
-    vulns --> cleanup["brew cleanup + autoremove<br/>prune files older than LOG_RETENTION_DAYS"]
+    vulns --> cleanup["brew cleanup + autoremove (not on checks)<br/>prune files older than LOG_RETENTION_DAYS"]
     cleanup --> done["Notification + summary"]
     done --> trap(["EXIT trap: write *.summary.json,<br/>release lock"])
 ```
@@ -399,7 +399,7 @@ flowchart TB
 
 ## The Brew Updates app
 
-A native SwiftUI app in [`app/`](app/) with a menu bar extra and a main window. It never upgrades packages itself. **Update All**, **Check for Updates** and **Upgrade Selected** all launch the deployed script, so every run from the app gets the same backup, lock, logs and summary as a scheduled run.
+A native SwiftUI app in [`app/`](app/) with a menu bar extra and a main window. It never upgrades packages itself. **Update All**, **Check for Updates** and **Upgrade Selected** all launch the deployed script, so every run from the app gets the same lock, logs and summary as a scheduled run, and updates and upgrades get the same backup. A check takes no backup.
 
 <table>
   <tr>
@@ -641,7 +641,7 @@ pip install pre-commit && pre-commit install
 
 Never edit an installed copy directly. Edit the source here, then run `install-app.sh` (and `setup.sh` if you use `~/bin`).
 
-**Versions:** the script uses `SCRIPT_VERSION` (currently 2.7.1) and the app uses `MARKETING_VERSION` in `app/project.yml` (currently 1.7.1, tagged `app-vX.Y.Z`). Both are tracked in [CHANGELOG.md](CHANGELOG.md). The app checks `SystemStatus.minimumScriptVersion` and warns if the installed script is too old.
+**Versions:** the script uses `SCRIPT_VERSION` (currently 2.8.1) and the app uses `MARKETING_VERSION` in `app/project.yml` (currently 1.10.2, tagged `app-vX.Y.Z`). Both are tracked in [CHANGELOG.md](CHANGELOG.md). The app checks `SystemStatus.minimumScriptVersion` and warns if the installed script is too old.
 
 LaunchAgent management, custom schedules, cron and uninstalling are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Brewfile backups each run makes, compared with what is installed now or with the
+/// The Brewfile backups each update or upgrade makes, compared with what is installed now or with the
 /// previous backup, and a way to reinstall what has gone missing.
 struct BackupsView: View {
     enum Comparison: String, CaseIterable, Identifiable {
@@ -53,7 +53,7 @@ struct BackupsView: View {
                     EmptyStateView(
                         title: backups.isEmpty ? "No backups" : "No Backup Selected",
                         systemImage: "archivebox",
-                        message: backups.isEmpty ? "Each run saves a Brewfile backup to ~/.brew_backups." : nil
+                        message: backups.isEmpty ? "Each update or upgrade saves a Brewfile backup to ~/.brew_backups." : nil
                     )
                 }
             }

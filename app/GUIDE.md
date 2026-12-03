@@ -34,8 +34,8 @@ flowchart LR
 ```
 
 The app never upgrades anything itself: **Update All**, **Check for Updates** and **Upgrade** all run the
-same deployed script the LaunchAgent uses, so every run gets the same backup, logs, summary
-and run lock. The only direct changes are `brew pin`/`unpin`, the settings in
+same deployed script the LaunchAgent uses, so every run gets the same logs, summary
+and run lock, and updates and upgrades the same backup. The only direct changes are `brew pin`/`unpin`, the settings in
 `~/.brew_update_config` (exclusions and the Settings window), and the LaunchAgent's schedule.
 
 | Folder | What lives there | Has UI code? |
