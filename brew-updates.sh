@@ -14,7 +14,7 @@ set -o pipefail
 ###################
 # Configuration
 ###################
-readonly SCRIPT_VERSION="2.8.1"
+readonly SCRIPT_VERSION="2.8.2"
 # Version of the <run>.summary.json format consumed by the UI (see docs/run-summary-schema.md)
 readonly SUMMARY_SCHEMA_VERSION=1
 
@@ -1678,7 +1678,7 @@ cleanup_homebrew() {
     # Check for unused dependencies only once
     local autoremove_preview
     if autoremove_preview=$(brew autoremove --dry-run 2>/dev/null) && \
-       echo "$autoremove_preview" | grep -q "Would remove"; then
+       grep -q "Would remove" <<< "$autoremove_preview"; then
         if confirm_action "🗑️  Remove unused dependencies?"; then
             if ! brew autoremove 2>/dev/null; then
                 log_warning "⚠️  Autoremove failed"

@@ -4,15 +4,6 @@
 # Run manually: pre-commit run --all-files
 
 repos:
-  # Shell script validation
-  - repo: https://github.com/shellcheck-py/shellcheck-py
-    rev: v0.10.0.1
-    hooks:
-      - id: shellcheck
-        name: ShellCheck - Shell script linter
-        args: ['--severity=warning']
-        exclude: ^(\.git|\.github)/
-
   # General file checks
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
@@ -67,6 +58,16 @@ repos:
         entry: bash -n
         language: system
         files: \.(sh|command|bash)$
+        exclude: ^(\.git|\.github)/
+
+      # Shell script validation with the installed ShellCheck (brew install shellcheck). Not a
+      # pinned package: CI runs a newer release than shellcheck-py ships, so a pin let
+      # commits pass here and fail there
+      - id: shellcheck
+        name: ShellCheck - Shell script linter
+        entry: shellcheck --severity=warning
+        language: system
+        types: [shell]
         exclude: ^(\.git|\.github)/
 
       # Lint the SwiftUI app; fails closed with an install hint if SwiftLint is missing

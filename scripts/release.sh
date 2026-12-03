@@ -106,7 +106,7 @@ if [[ -z "$identity" ]]; then
     [[ -n "$identity" ]] || fail "No Developer ID Application certificate found. Create one in Xcode > Settings > Accounts
 > Manage Certificates, or pass --identity \"Apple Development\" --skip-notarize for a test build."
 fi
-security find-identity -v -p codesigning | grep -qF "$identity" || fail "Signing identity not found: $identity"
+grep -qF "$identity" <<< "$(security find-identity -v -p codesigning)" || fail "Signing identity not found: $identity"
 if [[ "$notarize" == true && "$identity" != *"Developer ID Application"* ]]; then
     fail "Only Developer ID builds can be notarized. Use --skip-notarize with \"$identity\"."
 fi

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Script (2.8.2)
+
+- The check for unused dependencies no longer pipes into `grep -q`, which under `pipefail`
+  could occasionally report no match when there was one (ShellCheck SC2337)
+
 ## [App 1.10.2] - 2026-12-03
 
 ### Script (2.8.1)

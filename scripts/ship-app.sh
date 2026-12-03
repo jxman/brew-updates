@@ -128,7 +128,7 @@ done
 gh auth status >/dev/null 2>&1 || fail "gh isn't logged in (gh auth login)"
 xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1 \
     || fail "No notarization credentials in profile \"$NOTARY_PROFILE\" (see docs/DEPLOYMENT.md, Releasing the app)"
-security find-identity -v -p codesigning | grep -q "Developer ID Application" \
+grep -q "Developer ID Application" <<< "$(security find-identity -v -p codesigning)" \
     || fail "No Developer ID Application certificate in the keychain"
 
 [[ -f "$TAP_DIR/Casks/brew-updates.rb" ]] || fail "Cask not found in $TAP_DIR (gh repo clone jxman/homebrew-tap)"

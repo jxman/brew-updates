@@ -92,7 +92,8 @@ The configuration is in `.pre-commit-config.yaml`. Here's what each hook does:
 
 ### Shell Script Validation
 
-**ShellCheck** (shellcheck-py)
+**ShellCheck** (local)
+- Uses the installed ShellCheck (`brew install shellcheck`); keep it current so it matches CI
 - Lints shell scripts for common mistakes
 - Severity: warning
 - Excludes: `.git/`, `.github/`
@@ -299,10 +300,10 @@ Example:
 Add to `.pre-commit-config.yaml`:
 
 ```yaml
-  - repo: https://github.com/shellcheck-py/shellcheck-py
-    rev: v0.10.0.1
+  - repo: local
     hooks:
       - id: shellcheck
+        # keep the hook's other settings
         exclude: ^scripts/legacy/  # Skip legacy scripts
 ```
 
