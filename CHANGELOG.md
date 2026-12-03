@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### App
+
+- **Buy Me a Coffee** link at the bottom of Settings > About
+
 ### Script (2.8.2)
 
 - The check for unused dependencies no longer pipes into `grep -q`, which under `pipefail`

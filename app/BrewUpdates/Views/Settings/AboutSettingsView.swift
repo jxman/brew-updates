@@ -7,6 +7,8 @@ struct AboutSettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(AppUpdater.self) private var updater
 
+    private static let coffeeURL = URL(string: "https://buymeacoffee.com/synepho")!
+
     var body: some View {
         // `@Bindable` makes `$updater.automaticallyChecks` available for an `@Observable`
         // object that came from the environment
@@ -47,6 +49,28 @@ struct AboutSettingsView: View {
                 Text("Updates to Brew Updates itself, checked once a day. Each one is signed and "
                     + "notarized, and brings its own update script, so scheduled runs pick it up too.")
                     .foregroundStyle(.secondary)
+            }
+
+            // A section with only a footer: a grouped Form draws a card around section
+            // content, and this shouldn't look like another setting
+            Section {
+            } footer: {
+                VStack(spacing: 8) {
+                    // `Link` is SwiftUI's button for a web address: it opens in the default browser
+                    Link(destination: Self.coffeeURL) {
+                        // Buy Me a Coffee's own button art, from the asset catalog
+                        Image("BuyMeACoffee")
+                            .accessibilityLabel("Buy me a coffee")
+                    }
+                    .buttonStyle(.plain)
+                    .pointerStyle(.link)
+                    .help(Self.coffeeURL.absoluteString)
+
+                    Text("Brew Updates is free. If it saves you some time, you can say thanks with a coffee.")
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
             }
         }
         .formStyle(.grouped)
