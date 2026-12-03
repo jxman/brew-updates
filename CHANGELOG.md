@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [App 1.10.2] - 2026-12-03
+
 ### Script (2.8.1)
 
 - Checks and dry runs no longer take a Brewfile backup. They change no packages, and their
