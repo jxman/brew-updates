@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Script (2.9.0)
+
+- A due scheduled run waits instead of failing: it doesn't start while GitHub or
+  formulae.brew.sh is unreachable over HTTPS (which also catches Wi-Fi sign-in pages), or
+  during a background wake on battery. The reason is noted in `~/.brew_logs/schedule-wait.log`
+- If `brew update` fails and the network is gone, the run exits 2 (network) instead of 4, and
+  a scheduled run is retried later, up to 3 times a day
+- The network check tests HTTPS instead of pinging github.com
+
 ## [App 1.11.0] - 2026-12-03
 
 ### App

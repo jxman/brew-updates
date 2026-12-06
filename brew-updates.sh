@@ -14,7 +14,7 @@ set -o pipefail
 ###################
 # Configuration
 ###################
-readonly SCRIPT_VERSION="2.8.2"
+readonly SCRIPT_VERSION="2.9.0"
 # Version of the <run>.summary.json format consumed by the UI (see docs/run-summary-schema.md)
 readonly SUMMARY_SCHEMA_VERSION=1
 
@@ -48,6 +48,11 @@ readonly MIN_DISK_SPACE_GB=1
 readonly CONFIG_FILE="${HOME}/.brew_update_config"
 # One line: the day (YYYYMMDD, in the schedule's time zone) a scheduled run last started
 readonly SCHEDULE_MARKER="${LOG_DIR}/.last-scheduled-run"
+# "YYYYMMDD N": scheduled runs of that day that started and then lost the network
+readonly SCHEDULE_ATTEMPTS="${LOG_DIR}/.schedule-attempts"
+readonly MAX_SCHEDULE_ATTEMPTS=3
+# Why a due scheduled run was put off, one line per half-hourly start (newest 200 kept)
+readonly SCHEDULE_WAIT_LOG="${LOG_DIR}/schedule-wait.log"
 
 # Exit codes
 readonly EXIT_SUCCESS=0
@@ -415,7 +420,8 @@ OPTIONS:
                             Used by the LaunchAgent, which starts the script every half
                             hour: run only when SPEC (daily@HH:MM, weekly@HH:MM@0,3 or
                             monthly@HH:MM@15) has come due in the time zone of
-                            SCHEDULE_TIMEZONE, once per day. Otherwise exit quietly
+                            SCHEDULE_TIMEZONE, once per day. Otherwise exit quietly.
+                            Waits for the network and, on battery, a full wake
         --no-color          Disable colored output (also honors NO_COLOR)
         --version           Show version and exit
     -h, --help              Show this help message
@@ -638,6 +644,67 @@ scheduled_gate_open() {
     return 0
 }
 
+# Power source and system capabilities as pmset words them; empty without pmset (Linux)
+read_power_state() {
+    POWER_SOURCE="$(pmset -g batt 2>/dev/null | awk -F"'" 'NR == 1 { print $2 }' || true)"
+    POWER_CAPABILITIES="$(pmset -g systemstate 2>/dev/null \
+        | awk -F'are: *' '/Current System Capabilities/ { sub(/ +$/, "", $2); print $2 }' || true)"
+}
+
+describe_power_state() {
+    echo "power: ${POWER_SOURCE:-unknown}; capabilities: ${POWER_CAPABILITIES:-unknown}"
+}
+
+# A background ("dark") wake lasts seconds, so a run started in one stalls halfway. It shows
+# as capabilities without Graphics. Only matters on battery: a plugged-in Mac may run
+# overnight. If pmset says nothing, assume the Mac is awake.
+in_background_wake_on_battery() {
+    [[ "$POWER_SOURCE" == "Battery Power" && -n "$POWER_CAPABILITIES" ]] || return 1
+    [[ " $POWER_CAPABILITIES " != *" Graphics "* ]]
+}
+
+note_schedule_wait() {
+    mkdir -p "$LOG_DIR"
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] Waiting: $1 ($(describe_power_state))" >> "$SCHEDULE_WAIT_LOG"
+    local recent
+    recent="$(tail -n 200 "$SCHEDULE_WAIT_LOG")"
+    echo "$recent" > "$SCHEDULE_WAIT_LOG"
+}
+
+# Whether a due scheduled run can usefully start now. If not, it leaves the day unmarked, so
+# the next half-hourly start tries again: no run, no backup and no failure notification.
+scheduled_run_ready() {
+    read_power_state
+    if in_background_wake_on_battery; then
+        note_schedule_wait "background wake on battery"
+        return 1
+    fi
+    if ! network_reachable; then
+        note_schedule_wait "no network"
+        return 1
+    fi
+    return 0
+}
+
+# A scheduled run that lost the network before upgrading anything gives its day back, so a
+# later start retries it, up to MAX_SCHEDULE_ATTEMPTS times a day
+release_scheduled_day() {
+    [[ -n "$SCHEDULE_GATE_DAY" ]] || return 0
+    local day="" count=0
+    if [[ -f "$SCHEDULE_ATTEMPTS" ]]; then
+        read -r day count < "$SCHEDULE_ATTEMPTS" || true
+    fi
+    [[ "$day" == "$SCHEDULE_GATE_DAY" && "$count" =~ ^[0-9]+$ ]] || count=0
+    count=$((count + 1))
+    echo "$SCHEDULE_GATE_DAY $count" > "$SCHEDULE_ATTEMPTS"
+    if [[ $count -lt $MAX_SCHEDULE_ATTEMPTS ]]; then
+        rm -f "$SCHEDULE_MARKER"
+        log_message "🔁 The scheduled run will be retried once the network is back (attempt $count of $MAX_SCHEDULE_ATTEMPTS)"
+    else
+        log_warning "Giving up on today's scheduled run after $count attempts"
+    fi
+}
+
 # scheduled = launched by our LaunchAgent; BREW_UPDATE_TRIGGER lets callers (e.g. the UI) label runs
 detect_trigger() {
     if [[ -n "${BREW_UPDATE_TRIGGER:-}" ]]; then
@@ -683,9 +750,22 @@ check_prerequisites() {
 ###################
 # System Checks
 ###################
+# True if both places `brew update` downloads from answer over HTTPS. A ping isn't enough:
+# a Wi-Fi sign-in page lets it through while HTTPS gets the wrong certificate. Any HTTP
+# status counts; only DNS, connection and certificate failures don't.
+network_reachable() {
+    command -v curl >/dev/null 2>&1 || return 0
+    local url
+    for url in "https://github.com" "${HOMEBREW_API_DOMAIN:-https://formulae.brew.sh}"; do
+        curl --silent --head --output /dev/null --connect-timeout 5 --max-time 15 "$url" \
+            >/dev/null 2>&1 || return 1
+    done
+    return 0
+}
+
 check_network() {
     log_verbose "Checking network connectivity..."
-    if ! ping -c 1 -W 5 github.com >/dev/null 2>&1; then
+    if ! network_reachable; then
         log_warning "⚠️  Network connectivity issues detected"
         return $EXIT_NETWORK_ERROR
     fi
@@ -2027,6 +2107,10 @@ main() {
 
     # A scheduled start that isn't due (or already ran today) leaves without a trace
     scheduled_gate_open || exit $EXIT_SUCCESS
+    # Neither does one that is due but can't usefully run yet, apart from a line saying why
+    if [[ -n "$SCHEDULE_GATE" ]]; then
+        scheduled_run_ready || exit $EXIT_SUCCESS
+    fi
 
     # Exit before touching any files if another run holds the lock
     acquire_lock || exit $?
@@ -2042,6 +2126,7 @@ main() {
     load_config
     cleanup_old_logs
     log_verbose "Run ${RUN_ID} (trigger: ${RUN_TRIGGER}, version: ${SCRIPT_VERSION})"
+    [[ -n "$SCHEDULE_GATE" ]] && log_message "🔋 Scheduled start ($(describe_power_state))"
     [[ -n "$REQUESTED_PACKAGES" ]] && log_message "🎯 Limiting upgrade to: $REQUESTED_PACKAGES"
 
     # Pre-flight checks
@@ -2081,6 +2166,11 @@ main() {
     update_homebrew || {
         exit_code=$?
         log_error "Homebrew update failed"
+        if ! network_reachable; then
+            exit_code=$EXIT_NETWORK_ERROR
+            log_error "The network is unreachable"
+            release_scheduled_day
+        fi
         exit "$exit_code"
     }
 
