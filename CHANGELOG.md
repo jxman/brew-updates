@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [App 1.12.0] - 2026-12-06
+
 ### Script (2.9.0)
 
 - A due scheduled run waits instead of failing: it doesn't start while GitHub or
