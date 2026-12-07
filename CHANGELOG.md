@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [App 1.13.0] - 2026-12-07
+
 ### App
 
 - The Dashboard's Schedule card says when a scheduled update is waiting ("Waiting for the network
