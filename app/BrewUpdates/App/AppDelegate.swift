@@ -14,8 +14,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Clicking a notification opens its run through the `brewupdates://` link, the same way
     /// as from Terminal, so SwiftUI brings up the main window even if it was closed.
     func applicationWillFinishLaunching(_ notification: Notification) {
-        model.notifications.onOpenRun = { runID in
-            if let url = URL(string: "\(AppLink.scheme)://run/\(runID)") {
+        model.notifications.onOpenRun = { id in
+            // Notifications about a run carry its ID; the others (time zone, overdue) open the Dashboard
+            let isRun = id.wholeMatch(of: #/\d{8}_\d{6}/#) != nil
+            if let url = URL(string: "\(AppLink.scheme)://\(isRun ? "run/\(id)" : "dashboard")") {
                 NSWorkspace.shared.open(url)
             }
         }

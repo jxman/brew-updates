@@ -32,7 +32,16 @@ extension AppModel {
             try await saveConfig([(key: ScheduleTimeZone.configKey, value: zone.configValue)])
         }
         asksOnTimeZoneChange = asksOnChange
+        // Before the save replaces `schedule`. A later time today than the run that already
+        // happened should still fire today, so the script's once-a-day marker is cleared
+        let reopen = draft.schedule.reopensToday(
+            replacing: schedule, now: .now, timeZone: zone.resolved(), lastRunDay: scheduleMarkerDay
+        )
         try await LaunchAgentService(paths: paths).save(draft, isLoaded: isLaunchAgentLoaded == true)
+        if reopen {
+            try? FileManager.default.removeItem(at: paths.scheduleMarkerFile)
+            loadScheduleStatus()
+        }
         await reloadSettings()
     }
 

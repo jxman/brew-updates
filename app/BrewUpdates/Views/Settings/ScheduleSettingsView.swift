@@ -17,6 +17,8 @@ struct ScheduleSettingsView: View {
     @State private var isTogglingEnabled = false
     @State private var saveError: String?
     @State private var savedMessage: String?
+    /// Applies at once, like the on/off toggle: it's an app preference, not part of the plist
+    @AppStorage(AppModel.notifyWhenOverdueKey) private var notifyWhenOverdue = true
 
     private var hasChanges: Bool { draft != original || zone != originalZone || asksOnChange != originalAsks }
     private var isInstalled: Bool { model.schedule != nil }
@@ -89,6 +91,17 @@ struct ScheduleSettingsView: View {
                 LabeledContent("Next run", value: next)
             } else if model.isLaunchAgentLoaded == false {
                 Text("Scheduled updates are off. Updates only run when started from the app or Terminal.")
+                    .foregroundStyle(.secondary)
+            }
+            if isInstalled {
+                Toggle("Notify me when updates stop happening", isOn: $notifyWhenOverdue)
+            }
+        } footer: {
+            if isInstalled {
+                Text(
+                    "A scheduled run waits when the network is down or the Mac is only awake in the background. "
+                        + "If three daily runs (two weekly or monthly ones) pass without an update, you get one notification."
+                )
                     .foregroundStyle(.secondary)
             }
         }

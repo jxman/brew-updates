@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### App
+
+- The Dashboard's Schedule card says when a scheduled update is waiting ("Waiting for the network
+  since 8:00 AM") and when updates have stopped altogether ("No update since Dec 1")
+- One notification when updates stop happening: three daily runs, or two weekly or monthly ones,
+  have passed without an update. It appears once per gap, and Settings > Schedule turns it off
+- "Next run" now counts down by itself and knows the script runs once a day: after a run today
+  it shows tomorrow, and when a run is due but hasn't started it shows the next half-hourly start
+- Saving a changed schedule time that is still ahead today lets the script run again today
+  (it clears the once-a-day marker); a time that has already passed waits for tomorrow
+- A scheduled run that is about to be retried after losing the network no longer shows a failure
+  notification; only the last attempt can
+
+### Script (2.10.0)
+
+- Writes `~/.brew_logs/.schedule-waiting` while a due scheduled run waits, with the reason and
+  when the wait began
+- Run summaries gain `will_retry`, true for a scheduled run that lost the network and will be
+  started again (no notification for it)
+
 ## [App 1.12.0] - 2026-12-06
 
 ### Script (2.9.0)

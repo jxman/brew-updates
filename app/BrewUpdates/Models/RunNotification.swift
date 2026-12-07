@@ -47,10 +47,12 @@ struct RunNotification: Equatable, Sendable {
     }
 
     /// Whether a run that has just finished should get a notification: it asked for one
-    /// (`ENABLE_NOTIFICATIONS`, from the config file or the LaunchAgent), and it finished
-    /// recently.
+    /// (`ENABLE_NOTIFICATIONS`, from the config file or the LaunchAgent), it isn't about to be
+    /// retried, and it finished recently.
     static func shouldNotify(_ summary: RunSummary, now: Date) -> Bool {
-        summary.notificationsEnabled == true && now.timeIntervalSince(summary.finishedAt) <= maximumAge
+        summary.notificationsEnabled == true
+            && summary.willRetry != true
+            && now.timeIntervalSince(summary.finishedAt) <= maximumAge
     }
 
     private static func packages(_ count: Int) -> String {

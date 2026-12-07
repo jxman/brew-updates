@@ -14,7 +14,7 @@ set -o pipefail
 ###################
 # Configuration
 ###################
-readonly SCRIPT_VERSION="2.9.0"
+readonly SCRIPT_VERSION="2.10.0"
 # Version of the <run>.summary.json format consumed by the UI (see docs/run-summary-schema.md)
 readonly SUMMARY_SCHEMA_VERSION=1
 
@@ -53,6 +53,10 @@ readonly SCHEDULE_ATTEMPTS="${LOG_DIR}/.schedule-attempts"
 readonly MAX_SCHEDULE_ATTEMPTS=3
 # Why a due scheduled run was put off, one line per half-hourly start (newest 200 kept)
 readonly SCHEDULE_WAIT_LOG="${LOG_DIR}/schedule-wait.log"
+# "EPOCH reason DAY" while a due scheduled run is waiting (reason: network or background-wake):
+# when the wait began, why, and which day's run it is. Removed when a scheduled run ends without needing a retry.
+# The app shows it
+readonly SCHEDULE_WAITING="${LOG_DIR}/.schedule-waiting"
 
 # Exit codes
 readonly EXIT_SUCCESS=0
@@ -103,6 +107,8 @@ VULNS_SCAN_ENABLED=true
 # *_DETAILS are newline-separated "name|installed|available" records.
 LOCK_HELD=false
 RUN_COMPLETED=false
+# Set when a scheduled run lost the network and will be started again, so it isn't announced as a failure
+WILL_RETRY=false
 RUN_TRIGGER=""
 HOMEBREW_VERSION=""
 OUTDATED_FORMULAE=""
@@ -139,6 +145,10 @@ cleanup_on_exit() {
     local exit_code=$?
 
     if [[ "$LOCK_HELD" == true ]]; then
+        # A scheduled run that is done waiting (unless it gave its day back to try again)
+        if [[ -n "$SCHEDULE_GATE_DAY" && "$WILL_RETRY" != true ]]; then
+            rm -f "$SCHEDULE_WAITING"
+        fi
         write_run_summary "$exit_code" || true
         rm -rf "$LOCK_DIR" 2>/dev/null || true
         # After the summary, because the app builds its notification from it
@@ -229,6 +239,12 @@ installed_app_path() {
 # otherwise osascript shows a plain one.
 notify_run_finished() {
     local exit_code="$1"
+
+    # A run that will be started again once the network is back isn't worth announcing
+    if [[ "$WILL_RETRY" == true ]]; then
+        log_verbose "Not notifying: the scheduled run will be retried"
+        return 0
+    fi
 
     if [[ "${ENABLE_NOTIFICATIONS:-false}" != "true" ]]; then
         log_verbose "Notifications disabled (ENABLE_NOTIFICATIONS=${ENABLE_NOTIFICATIONS:-false})"
@@ -663,6 +679,21 @@ in_background_wake_on_battery() {
     [[ " $POWER_CAPABILITIES " != *" Graphics "* ]]
 }
 
+# Records that a due scheduled run is waiting. The time is kept from the first start that
+# waited, so the app can say how long.
+mark_schedule_waiting() {
+    local reason="$1" since="" day=""
+    mkdir -p "$LOG_DIR"
+    if [[ -f "$SCHEDULE_WAITING" ]]; then
+        read -r since _ day < "$SCHEDULE_WAITING" || true
+    fi
+    # A wait left over from an earlier day (the Mac slept through it) isn't this one
+    if [[ ! "$since" =~ ^[0-9]+$ || "$day" != "$SCHEDULE_GATE_DAY" ]]; then
+        since="$(date +%s)"
+    fi
+    echo "$since $reason $SCHEDULE_GATE_DAY" > "$SCHEDULE_WAITING"
+}
+
 note_schedule_wait() {
     mkdir -p "$LOG_DIR"
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] Waiting: $1 ($(describe_power_state))" >> "$SCHEDULE_WAIT_LOG"
@@ -677,10 +708,12 @@ scheduled_run_ready() {
     read_power_state
     if in_background_wake_on_battery; then
         note_schedule_wait "background wake on battery"
+        mark_schedule_waiting "background-wake"
         return 1
     fi
     if ! network_reachable; then
         note_schedule_wait "no network"
+        mark_schedule_waiting "network"
         return 1
     fi
     return 0
@@ -699,6 +732,8 @@ release_scheduled_day() {
     echo "$SCHEDULE_GATE_DAY $count" > "$SCHEDULE_ATTEMPTS"
     if [[ $count -lt $MAX_SCHEDULE_ATTEMPTS ]]; then
         rm -f "$SCHEDULE_MARKER"
+        WILL_RETRY=true
+        mark_schedule_waiting "network"
         log_message "🔁 The scheduled run will be retried once the network is back (attempt $count of $MAX_SCHEDULE_ATTEMPTS)"
     else
         log_warning "Giving up on today's scheduled run after $count attempts"
@@ -2035,6 +2070,7 @@ write_run_summary() {
   "exit_code": ${exit_code},
   "dry_run": ${DRY_RUN},
   "notifications_enabled": ${notifications_enabled},
+  "will_retry": ${WILL_RETRY},
   "options": {
     "skip_casks": ${SKIP_CASKS},
     "skip_cleanup": ${SKIP_CLEANUP},

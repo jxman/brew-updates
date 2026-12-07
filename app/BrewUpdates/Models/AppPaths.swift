@@ -43,6 +43,11 @@ struct AppPaths: Sendable {
     /// script leaves its end-of-run notification to the app (`RunNotification`)
     var appMarker: URL { logDirectory.appending(path: ".brew-updates-app") }
 
+    /// The day (`YYYYMMDD`) a scheduled run last started; the script runs a schedule once a day
+    var scheduleMarkerFile: URL { logDirectory.appending(path: ".last-scheduled-run") }
+    /// Present while a due scheduled run is waiting (`ScheduleWait`)
+    var scheduleWaitingFile: URL { logDirectory.appending(path: ".schedule-waiting") }
+
     private func launchAgentPlist(label: String) -> URL {
         home.appending(path: "Library/LaunchAgents/\(label).plist")
     }

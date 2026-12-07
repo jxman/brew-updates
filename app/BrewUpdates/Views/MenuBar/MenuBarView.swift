@@ -67,7 +67,7 @@ struct MenuBarView: View {
             Text("Update running now…")
         }
         Text(updatesText)
-        if let next = model.nextScheduledRun {
+        if let next = model.nextScheduledRun() {
             Text("Next run: \(next.formatted(date: .abbreviated, time: .shortened))")
         }
 

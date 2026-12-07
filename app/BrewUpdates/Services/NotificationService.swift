@@ -57,6 +57,21 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         try? await center.add(UNNotificationRequest(identifier: "time-zone-change", content: content, trigger: nil))
     }
 
+    /// Tells the user updates have stopped happening. Replaces the previous one instead of stacking;
+    /// clicking it shows the Dashboard (`AppDelegate`).
+    static let overdueIdentifier = "overdue-update"
+
+    func postOverdueNotice(title: String, body: String) async {
+        guard await requestAuthorization() else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        content.threadIdentifier = "schedule"
+        content.userInfo = [Self.fromAppKey: false]
+        try? await center.add(UNNotificationRequest(identifier: Self.overdueIdentifier, content: content, trigger: nil))
+    }
+
     // MARK: UNUserNotificationCenterDelegate
     // The center calls these from its own thread, so they are `nonisolated` (not on the main
     // actor) and only hop to the main actor for `onOpenRun`.

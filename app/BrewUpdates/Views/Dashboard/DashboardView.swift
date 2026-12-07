@@ -70,9 +70,28 @@ struct DashboardView: View {
                 if model.isLaunchAgentLoaded == false {
                     Label("LaunchAgent is not loaded", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
-                } else if let next = model.nextScheduledRun {
-                    Text("Next run \(next.relativeDescription)")
-                        .foregroundStyle(.secondary)
+                } else {
+                    // Redrawn every minute: otherwise "in 3 minutes" stays on screen after it has passed
+                    TimelineView(.everyMinute) { context in
+                        if let next = model.nextScheduledRun(after: context.date) {
+                            Text("Next run \(next.relativeDescription)")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                if let wait = model.visibleScheduleWait {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label("\(wait.title) since \(wait.since.formatted(date: .omitted, time: .shortened))", systemImage: "hourglass")
+                            .foregroundStyle(.orange)
+                        Text(wait.detail)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if let overdue = model.overdueUpdate {
+                    let since = overdue.lastUpdate.formatted(date: .abbreviated, time: .omitted)
+                    Label("No update since \(since)", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
                 }
                 if !schedule.scriptArguments.isEmpty {
                     Text(schedule.scriptArguments.joined(separator: " "))

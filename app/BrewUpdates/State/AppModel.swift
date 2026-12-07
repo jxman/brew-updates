@@ -40,6 +40,9 @@ final class AppModel {
     var setupMode: SetupMode?
     /// Set by Settings > Uninstall; the tab then only offers to quit (AppModel+Installation.swift)
     var isUninstalled = false
+    /// Why a due scheduled run hasn't started, from the script's `.schedule-waiting` file
+    var scheduleWait: ScheduleWait?
+    var scheduleMarkerDay: String? // the day a scheduled run last started
     private(set) var homebrewVersion: String?
     private(set) var config = BrewConfig()
     private(set) var availableDiskSpace: Int64?
@@ -111,7 +114,6 @@ final class AppModel {
     var doctorIssues: [DoctorIssue] {
         DoctorIssue.merging(report: doctor.latest?.report.issues ?? [], app: appDoctorIssues)
     }
-    var nextScheduledRun: Date? { isLaunchAgentLoaded == false ? nil : schedule?.nextRun(after: .now, in: scheduleTimeZoneResolved) }
 
     var isScriptOutdated: Bool {
         guard hasCheckedScript else { return false }
@@ -142,6 +144,7 @@ final class AppModel {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(60 * 60))
                 await self?.loadInstalled()
+                await self?.notifyIfOverdue() // days pass with no file changing
             }
         }
         await refresh()
@@ -175,6 +178,7 @@ final class AppModel {
         async let installedLoad: Void = loadInstalled()
 
         apply(await snapshot)
+        loadScheduleStatus()
         // The quick status checks first, so the Dashboard fills in before the slower
         // parsing of every run's doctor log below
         self.config = await config
@@ -188,6 +192,7 @@ final class AppModel {
         await installedLoad
         lastRefreshed = .now
         notifyAboutFinishedRun()
+        await notifyIfOverdue()
         await checkAppManagementDenial()
     }
 
@@ -230,7 +235,9 @@ final class AppModel {
 
     func reloadRuns() async {
         apply(await RunStore(paths: paths).loadRuns())
+        loadScheduleStatus()
         notifyAboutFinishedRun()
+        await notifyIfOverdue()
         await checkAppManagementDenial()
         await doctor.reload(runs: runs)
     }

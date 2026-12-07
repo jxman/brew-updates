@@ -117,6 +117,9 @@ struct RunSummary: Codable, Sendable, Equatable {
     let dryRun: Bool
     /// The run asked for a notification (script 2.5.0+; nil before)
     let notificationsEnabled: Bool?
+    /// A scheduled run that lost the network and will be started again (script 2.10.0+; nil
+    /// before). Not worth a notification: the retry reports instead
+    let willRetry: Bool?
     let options: Options
     let homebrewVersion: String
     let outdated: ByKind<Package>

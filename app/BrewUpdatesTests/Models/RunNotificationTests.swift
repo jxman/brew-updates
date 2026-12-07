@@ -68,6 +68,14 @@ struct RunNotificationTests {
         #expect(!RunNotification.shouldNotify(try Self.summary(), now: Self.finishedAt.addingTimeInterval(60)))
     }
 
+    @Test func staysQuietWhenARunWillBeRetried() throws {
+        let retry = try Self.summary([#""dry_run": false,"#: #""dry_run": false, "notifications_enabled": true, "will_retry": true,"#])
+        #expect(retry.willRetry == true)
+        #expect(!RunNotification.shouldNotify(retry, now: Self.finishedAt.addingTimeInterval(60)))
+        let final = try Self.summary([#""dry_run": false,"#: #""dry_run": false, "notifications_enabled": true, "will_retry": false,"#])
+        #expect(RunNotification.shouldNotify(final, now: Self.finishedAt.addingTimeInterval(60)))
+    }
+
     @Test func readsTheSettingLikeTheScript() {
         #expect(BrewConfig.parse("ENABLE_NOTIFICATIONS=true").notificationsEnabled)
         #expect(BrewConfig.parse("ENABLE_NOTIFICATIONS=\"true\" # on").notificationsEnabled)

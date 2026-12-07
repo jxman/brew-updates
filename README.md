@@ -335,7 +335,7 @@ The EXIT trap also runs on errors and on Ctrl-C/SIGINT, so every run that got th
 - **No `eval`.** Commands run as arrays, and every config value, env var and package name is checked against a regex.
 - **Run lock.** `~/.brew_logs/.brew-updates.lock/` is created with an atomic `mkdir` and records the holder's PID. A stale lock is cleared automatically.
 - **Retries.** Network operations use exponential backoff (`BREW_UPDATE_MAX_RETRIES`, `BREW_UPDATE_TIMEOUT`).
-- **Scheduled runs wait until they can work.** A due run doesn't start while `github.com` or `formulae.brew.sh` is unreachable over HTTPS, or during a background wake on battery. The day stays open, so a later half-hourly start picks it up; the reason is noted in `~/.brew_logs/schedule-wait.log`. If a run starts and `brew update` then fails with the network gone, it is retried, up to 3 times a day. Runs you start yourself never wait.
+- **Scheduled runs wait until they can work.** A due run doesn't start while `github.com` or `formulae.brew.sh` is unreachable over HTTPS, or during a background wake on battery. The day stays open, so a later half-hourly start picks it up; the reason is noted in `~/.brew_logs/schedule-wait.log`, and the app's Dashboard says what it is waiting for and since when. If a run starts and `brew update` then fails with the network gone, it is retried, up to 3 times a day, and only the last attempt can notify. If three daily runs (two weekly or monthly ones) pass with no update, the app sends one "updates have stopped" notification (Settings > Schedule turns it off). Runs you start yourself never wait.
 - **Graceful degradation.** A failed doctor run, scan or notification is logged but doesn't stop the run.
 - **User privileges only.** The script never calls `sudo` itself.
 
@@ -513,6 +513,7 @@ Each run is identified by `RUN_ID = YYYYMMDD_HHMMSS`.
 | `~/.brew_logs/.brew-updates-app` | app | Path to the installed app; the script leaves notifications to it |
 | `~/.brew_logs/launchagent.log`, `launchagent_error.log` | launchd | LaunchAgent stdout/stderr |
 | `~/.brew_logs/schedule-wait.log` | script | Why a due scheduled run was put off (newest 200 lines) |
+| `~/.brew_logs/.schedule-waiting` | script | `<epoch> network` or `<epoch> background-wake` while a due run is waiting: since when and why. The Dashboard shows it |
 | `~/.brew_backups/brew_backup_{RUN_ID}` | script | Brewfile (`brew bundle dump`) |
 | `~/.brew_update_config` | user, app | Settings (below) |
 | `~/Library/LaunchAgents/com.jxman.brew-updates.plist` | setup.sh, app | Schedule. The app keeps a `.app-backup` |
@@ -645,7 +646,7 @@ pip install pre-commit && pre-commit install
 
 Never edit an installed copy directly. Edit the source here, then run `install-app.sh` (and `setup.sh` if you use `~/bin`).
 
-**Versions:** the script uses `SCRIPT_VERSION` (currently 2.9.0) and the app uses `MARKETING_VERSION` in `app/project.yml` (currently 1.12.0, tagged `app-vX.Y.Z`). Both are tracked in [CHANGELOG.md](CHANGELOG.md). The app checks `SystemStatus.minimumScriptVersion` and warns if the installed script is too old.
+**Versions:** the script uses `SCRIPT_VERSION` (currently 2.10.0) and the app uses `MARKETING_VERSION` in `app/project.yml` (currently 1.12.0, tagged `app-vX.Y.Z`). Both are tracked in [CHANGELOG.md](CHANGELOG.md). The app checks `SystemStatus.minimumScriptVersion` and warns if the installed script is too old.
 
 LaunchAgent management, custom schedules, cron and uninstalling are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
