@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### App
+
+- The password dialog used for uninstalls and restores (`brew-askpass.sh`) now refuses to run unless
+  sudo started it, so another process can't launch it to read the typed password
+
 ## [App 1.13.0] - 2026-12-07
 
 ### App

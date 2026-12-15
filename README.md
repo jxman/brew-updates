@@ -678,7 +678,7 @@ For anything else, run `--dry-run --verbose` and read the run's `.log` and `.doc
 
 ## Roadmap
 
-Shipped work is listed in [CHANGELOG.md](CHANGELOG.md). Open ideas:
+Shipped work is listed in [CHANGELOG.md](CHANGELOG.md). The full list of ideas under consideration, with status, is in [docs/ROADMAP.md](docs/ROADMAP.md). Open ideas:
 
 - **Config commands** for the script: `--check-config` (report invalid values, which `load_config` currently skips silently) and `--show-config` (the merged settings from defaults, config file and env vars).
 - **Package statistics**: which packages update most often or fail repeatedly, from the run summaries the app already reads.
