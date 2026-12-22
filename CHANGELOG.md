@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [App 1.14.0] - 2026-12-22
+
 ### App
 
 - The Installed screen's filters moved from the toolbar into a chip bar above the table, so they no
