@@ -2,24 +2,8 @@ import SwiftUI
 
 /// Every installed formula and cask in a sortable, searchable table.
 struct InstalledView: View {
-    /// Which type of package to show. Separate from `Filter` so the two combine
-    /// (e.g. Formulae + Requested = what you installed yourself)
-    enum KindFilter: String, CaseIterable, Identifiable {
-        case all = "All"
-        case formulae = "Formulae"
-        case casks = "Casks"
-
-        var id: String { rawValue }
-    }
-
-    /// Which packages to show by status
-    enum Filter: String, CaseIterable, Identifiable {
-        case all = "All"
-        case outdated = "Outdated"
-        case requested = "Requested"
-
-        var id: String { rawValue }
-    }
+    typealias KindFilter = InstalledKindFilter
+    typealias Filter = InstalledStatusFilter
 
     @Environment(AppModel.self) private var model
 
@@ -43,6 +27,11 @@ struct InstalledView: View {
             .sorted(using: sortOrder)
     }
 
+    /// Packages passing the kind picker; the status chips count within these
+    private var kindRows: [InstalledPackage] {
+        model.installed.filter(kindFilter.matches)
+    }
+
     private var selectedPackages: [InstalledPackage] {
         model.installed.filter { selection.contains($0.id) }
     }
@@ -54,27 +43,17 @@ struct InstalledView: View {
             } else if model.isLoadingInstalled && model.installed.isEmpty {
                 ProgressView("Reading installed packages…")
             } else {
-                table
+                VStack(spacing: 0) {
+                    filterBar
+                    Divider()
+                    table
+                }
             }
         }
         .navigationTitle("Installed")
         .navigationSubtitle("\(rows.count) of \(model.installed.count)")
         .searchable(text: $searchText, prompt: "Search packages")
         .toolbar {
-            ToolbarItem {
-                Picker("Kind", selection: $kindFilter) {
-                    ForEach(KindFilter.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .help("Show formulae, casks, or both")
-            }
-            ToolbarItem {
-                Picker("Status", selection: $filter) {
-                    ForEach(Filter.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .help("Requested: packages you installed yourself, not ones pulled in as dependencies (every cask counts)")
-            }
             ToolbarItem {
                 Button {
                     showInspector.toggle()
@@ -115,6 +94,31 @@ struct InstalledView: View {
         selection = [package.id]
     }
 
+    /// Status chips with live counts, plus the kind picker. In the content (not the toolbar) so
+    /// it never collapses into the toolbar's overflow menu when the window is narrow.
+    private var filterBar: some View {
+        let counts = Filter.counts(in: kindRows)
+        return HStack(spacing: 6) {
+            // A filter whose count drops to zero while selected stays visible, so it can be left
+            ForEach(Filter.allCases.filter { $0.alwaysShown || counts[$0, default: 0] > 0 || $0 == filter }) { chip in
+                FilterChip(title: chip.rawValue, total: counts[chip, default: 0],
+                           isSelected: filter == chip, tint: chip == .outdated || chip == .updatePending ? .orange : .accentColor) {
+                    filter = chip
+                }
+            }
+            Spacer(minLength: 8)
+            Picker("Kind", selection: $kindFilter) {
+                ForEach(KindFilter.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .fixedSize()
+            .help("Show formulae, casks, or both")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+    }
+
     private var table: some View {
         // `sortOrder:` binds column header clicks to our sortOrder state
         Table(rows, selection: $selection, sortOrder: $sortOrder) {
@@ -140,7 +144,7 @@ struct InstalledView: View {
             }
             TableColumn("Date Installed", value: \.installedSortDate) { package in
                 if let date = package.displayedInstalledDate {
-                    Text(date.formatted(date: .abbreviated, time: .shortened))
+                    Text(date.formatted(date: .abbreviated, time: .omitted))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                         .help(Self.dateHelp(for: package))
@@ -148,7 +152,7 @@ struct InstalledView: View {
                     Text("—").foregroundStyle(.secondary)
                 }
             }
-            .width(min: 130, ideal: 150)
+            .width(min: 90, ideal: 100)
             TableColumn("Status") { package in
                 StatusPills(package: package, isExcluded: model.config.isExcluded(package),
                             neededBy: dependents[package.fullName] ?? [])
@@ -167,19 +171,9 @@ struct InstalledView: View {
         }
     }
 
-    /// A package is shown only when it passes both pickers
+    /// A package is shown only when it passes both the kind picker and the status chip
     private func matchesFilter(_ package: InstalledPackage) -> Bool {
-        let kindMatches = switch kindFilter {
-        case .all: true
-        case .formulae: package.kind == .formula
-        case .casks: package.kind == .cask
-        }
-        let statusMatches = switch filter {
-        case .all: true
-        case .outdated: package.isOutdated
-        case .requested: package.installedOnRequest
-        }
-        return kindMatches && statusMatches
+        kindFilter.matches(package) && filter.matches(package)
     }
 
     /// Tooltip for the Date Installed column: what the date means for this kind of package
@@ -213,7 +207,11 @@ private struct StatusPills: View {
             }
             if package.isPinned { Pill(text: "Pinned", color: .purple) }
             if isExcluded { Pill(text: "Excluded", color: .red) }
-            if !package.installedOnRequest { Pill(text: "Dependency") }
+            // Most rows are dependencies, so plain text rather than a pill keeps the real signals visible
+            if !package.installedOnRequest {
+                Text("Dependency").font(.caption).foregroundStyle(.tertiary)
+            }
+            if package.deprecation != nil { Pill(text: "Deprecated", color: .orange) }
             // Requested, but something else needs it too, so removing it would break that
             if package.installedOnRequest, !neededBy.isEmpty {
                 Pill(text: neededBy.count == 1 ? "Needed by \(neededBy[0])" : "Needed by \(neededBy.count) packages")

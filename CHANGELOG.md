@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### App
 
+- The Installed screen's filters moved from the toolbar into a chip bar above the table, so they no
+  longer hide behind the toolbar's `»` menu in a narrow window. Each chip shows a live count
+  (All, Outdated, Requested, Dependencies) and Update pending, Pinned, Deprecated and App missing
+  appear when something matches. The kind picker (All, Formulae, Casks) is a menu in the same bar
+  and the counts follow it
+- Dependencies show as plain gray text instead of a pill, so Outdated, Pinned and Deprecated stand
+  out; deprecated packages get a pill, and Date Installed shows only the date (time in the tooltip)
 - The password dialog used for uninstalls and restores (`brew-askpass.sh`) now refuses to run unless
   sudo started it, so another process can't launch it to read the typed password
 
